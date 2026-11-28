@@ -1,11 +1,11 @@
-# Multi-stage Dockerfile for Next.js Standalone Deployment on Kubernetes
+# Multi-stage Dockerfile for the Next.js standalone server (used by docker-compose.yml for local runs)
 FROM node:20-alpine AS base
 
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm install
+RUN npm ci --no-audit --no-fund
 
 FROM base AS builder
 WORKDIR /app
@@ -28,6 +28,9 @@ COPY --from=builder /app/public ./public
 RUN mkdir .next && chown nextjs:nodejs .next
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Migrations + scripts, so the same image can run `node scripts/migrate.mjs` (see docker-compose.yml).
+COPY --from=builder /app/migrations ./migrations
+COPY --from=builder /app/scripts ./scripts
 
 # Directory for SQLite/JSON persistence volume mount in Kubernetes
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data

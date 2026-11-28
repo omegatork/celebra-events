@@ -87,7 +87,7 @@ check "tokenless RSVP blocked when open RSVP is off" 403 "$(code -X POST -H 'Con
 
 echo "Platform admin"
 check "wrong admin password -> 401" 401 "$(post "$TMP/x" /api/auth/admin '{"password":"nope"}')"
-ADMIN_PW="$(kubectl get secret celebra-auth -n "$NS" -o jsonpath='{.data.admin-password}' | base64 -d)"
+ADMIN_PW="${ADMIN_PW:-$(kubectl get secret celebra-auth -n "$NS" -o jsonpath='{.data.admin-password}' | base64 -d)}"
 check "admin login -> 200" 200 "$(post "$ADMIN" /api/auth/admin "$(j '{"password":"%s"}' "$ADMIN_PW")")"
 unset ADMIN_PW
 check "admin sees all events (demo included)" 200 "$(get "$ADMIN" "/api/events?slug=sofia-y-mateo")"

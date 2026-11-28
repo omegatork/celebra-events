@@ -1,0 +1,49 @@
+# Local run on Docker (Docker Desktop on the Mac). Independent of the MicroK8s cluster.
+#   docker compose up -d --build     -> http://localhost:3000
+#   docker compose down              (add -v to also delete the local database)
+# Local admin password lives in .env.docker.local (gitignored).
+name: celebra-local
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: celebra
+      POSTGRES_USER: celebra
+      POSTGRES_PASSWORD: celebra-local
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U celebra -d celebra"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: applies migrations, then loads the demo events into an empty database.
+  migrate:
+    build: .
+    image: celebra-events:local
+    command: ["sh", "-c", "node scripts/migrate.mjs && node scripts/import-json.mjs"]
+    environment:
+      DATABASE_URL: postgres://celebra:celebra-local@db:5432/celebra
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: celebra-events:local
+    env_file: .env.docker.local
+    environment:
+      DATABASE_URL: postgres://celebra:celebra-local@db:5432/celebra
+      APP_ENV: local
+      APP_BASE_URL: http://localhost:3000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  db-data:

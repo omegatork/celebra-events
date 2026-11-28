@@ -55,6 +55,23 @@ kubectl get secret celebra-auth -n celebra-prod -o jsonpath='{.data.admin-passwo
 
 Typical flow for a sale without an account: admin creates the event in `/dashboard` → "Generar contraseña de invitación" → "Copiar mensaje para el cliente" → customer enters at `/login?modo=invitacion`. If they later create an account, they use "Agregar invitación a mi cuenta".
 
+## Run locally with Docker
+
+Runs the app plus its own Postgres on Docker Desktop. Completely separate from the MicroK8s cluster.
+
+```bash
+# once: a local admin password (file is gitignored)
+printf 'ADMIN_PASSWORD=%s\n' "$(openssl rand -base64 18 | tr -d '/+=')" > .env.docker.local
+
+docker compose up -d --build   # http://localhost:3000 (migrations + demo events load automatically)
+docker compose down            # stop (add -v to also wipe the local database)
+
+# smoke test against the local copy
+ADMIN_PW="$(sed -n 's/^ADMIN_PASSWORD=//p' .env.docker.local)" ./scripts/smoke-test.sh http://localhost:3000 local
+```
+
+Google sign-in is off locally (no client ID/secret), same as stage.
+
 ## Deploy
 
 ```bash
