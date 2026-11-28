@@ -13,6 +13,7 @@ import { listGuestsByEvent } from "@/modules/guests/repository";
 import {
   accountForNewEvent,
   canCreateEvents,
+  canDeleteEvent,
   canManageEvent,
   isAdmin,
   listVisibleEvents
@@ -86,8 +87,10 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const s = await requireSession();
   if (s instanceof NextResponse) return s;
-  if (!isAdmin(s)) return forbidden();
+  if (s.kind === "invitation") return forbidden();
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return badRequest("id es obligatorio");
+  // Not found and not yours look the same, so event ids can't be probed.
+  if (!(await canDeleteEvent(s, id))) return notFound(NOT_FOUND);
   return (await deleteEvent(id)) ? NextResponse.json({ ok: true }) : notFound(NOT_FOUND);
 }

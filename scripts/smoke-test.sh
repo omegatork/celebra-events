@@ -33,6 +33,7 @@ get() { curl -s -o "$TMP/last" -w '%{http_code}' -b "$1" -c "$1" "$BASE$2"; }
 patch() { # jar url json -> status
   curl -s -o "$TMP/last" -w '%{http_code}' -b "$1" -c "$1" -X PATCH -H 'Content-Type: application/json' -d "$3" "$BASE$2"
 }
+del() { curl -s -o "$TMP/last" -w '%{http_code}' -b "$1" -c "$1" -X DELETE "$BASE$2"; }
 field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$TMP/last" | head -1; }
 event_json() { # id slug title
   printf '{"id":"%s","slug":"%s","type":"boda","title":"%s","subtitle":"x","hosts":"x","parentsText":"","dateISO":"2030-01-01T17:00:00Z","coverImageUrl":"","galleryUrls":[],"musicTitle":"","theme":"emerald-gold","ceremonyVenue":"","ceremonyAddress":"","ceremonyTime":"","ceremonyMapUrl":"","receptionVenue":"","receptionAddress":"","receptionTime":"","receptionMapUrl":"","dressCode":"","dressCodeNotes":"","giftRegistryText":"","bankDetails":{"bank":"","beneficiary":"","clabe":"","concept":""},"quote":"","itinerary":[],"sections":{"showCountdown":true,"showItinerary":true,"showGallery":false,"showDressCode":true,"showGiftRegistry":true,"showGuestbook":true}}' "$1" "$2" "$3"
@@ -133,6 +134,7 @@ get "$INV" /api/events >/dev/null
 check "invitation session sees exactly its event" "1 1" "$(grep -o '"slug":"' "$TMP/last" | wc -l | tr -d ' ') $(grep -c "\"slug\":\"$SLUG_INV\"" "$TMP/last")"
 check "invitation session cannot open other events" 404 "$(get "$INV" "/api/events?slug=sofia-y-mateo")"
 check "invitation session cannot create events" 403 "$(post "$INV" /api/events "$(event_json "evt-smoke-x-$RUN" "smoke-x-$RUN" "X")")"
+check "invitation session cannot delete its event" 403 "$(del "$INV" "/api/events?id=evt-smoke-inv-$RUN")"
 check "invitation session can add guests" 200 "$(post "$INV" /api/guests "$(j '{"eventId":"evt-smoke-inv-%s","name":"Invitado Inv","passesAllocated":3}' "$RUN")")"
 check "owned events can't be opened by invitation password" 401 "$(post "$TMP/x" /api/auth/invitation "$(j '{"slug":"%s","password":"%s"}' "$SLUG_A" "$INV_PW")")"
 
@@ -162,6 +164,16 @@ check "RSVP response has no phone" 0 "$(printf '%s' "$RSVP" | grep -c '"phone"')
 PAGE="$(curl -s "$BASE/e/sofia-y-mateo")"
 check "invitation HTML leaks no phone numbers" 0 "$(printf '%s' "$PAGE" | grep -cE '521[0-9]{10}')"
 check "invitation HTML leaks no guest tokens" 0 "$(printf '%s' "$PAGE" | grep -c 'token')"
+
+echo "Delete event"
+check "DELETE without a session -> 401" 401 "$(code -X DELETE "$BASE/api/events?id=evt-smoke-a-$RUN")"
+check "user cannot delete demo event" 404 "$(del "$A" "/api/events?id=evt-boda-sofia-mateo")"
+check "B cannot delete A's event" 404 "$(del "$B" "/api/events?id=evt-smoke-a-$RUN")"
+check "A deletes own event" 200 "$(del "$A" "/api/events?id=evt-smoke-a-$RUN")"
+check "deleted event is gone" 404 "$(get "$A" "/api/events?slug=$SLUG_A")"
+check "its guest links stop working" 404 "$(code -X POST -H 'Content-Type: application/json' \
+  -d "$(j '{"slug":"%s","token":"%s","status":"confirmed","passesConfirmed":1}' "$SLUG_A" "$TOKEN")" "$BASE/api/rsvp")"
+check "demo event still there" 200 "$(code "$BASE/e/sofia-y-mateo")"
 
 echo "Throttling"
 for _ in $(seq 1 10); do post "$TMP/x" /api/auth/login "$(j '{"email":"%s","password":"bad"}' "$EMAIL_A")" >/dev/null; done

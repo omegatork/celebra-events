@@ -22,6 +22,7 @@ import { EventInvitation, GuestPass } from "@/lib/types";
 import { newEventTemplate } from "@/lib/eventTemplate";
 import AccessBar, { EventMeta, Me } from "@/components/dashboard/AccessBar";
 import WhatsAppSender from "@/components/dashboard/WhatsAppSender";
+import DeleteEventDialog from "@/components/dashboard/DeleteEventDialog";
 import { renderMessage, templateFor, whatsappLink } from "@/lib/whatsapp";
 
 export default function DashboardPage() {
@@ -36,6 +37,7 @@ export default function DashboardPage() {
   const [saveBanner, setSaveBanner] = useState("");
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [senderOpen, setSenderOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   // New Guest Modal / Form State
   const [newGuestName, setNewGuestName] = useState("");
@@ -340,6 +342,21 @@ export default function DashboardPage() {
           </div>
         )}
 
+        {deleteOpen && (
+          <DeleteEventDialog
+            event={selectedEvent}
+            guestCount={guests.length}
+            onClose={() => setDeleteOpen(false)}
+            onDeleted={() => {
+              setDeleteOpen(false);
+              setSelectedEvent(null);
+              setActiveTab("guests");
+              setSaveBanner("Evento eliminado.");
+              setTimeout(() => setSaveBanner(""), 3500);
+              loadEvents();
+            }}
+          />
+        )}
         {/* Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-4">
           <button
@@ -1047,6 +1064,17 @@ export default function DashboardPage() {
                   <Save className="w-4 h-4" />
                   {isSaving ? "Publicando Cambios..." : "Guardar y Publicar Invitación"}
                 </button>
+
+                {me.kind !== "invitation" && !selectedEvent.isDemo && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteOpen(true)}
+                    className="w-full py-2.5 rounded-xl text-xs font-medium text-rose-700 hover:bg-rose-50 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Eliminar evento
+                  </button>
+                )}
               </div>
             </div>
           </form>

@@ -20,6 +20,15 @@ export async function canManageEvent(s: Session, eventId: string): Promise<boole
   return !!ownership?.accountId && s.accountIds.includes(ownership.accountId);
 }
 
+/**
+ * Deleting is permanent (guests and RSVPs go with it), so invitation-password sessions
+ * (a customer handed one event by the admin) can edit but not delete.
+ */
+export async function canDeleteEvent(s: Session, eventId: string): Promise<boolean> {
+  if (s.kind === "invitation") return false;
+  return canManageEvent(s, eventId);
+}
+
 export async function listVisibleEvents(s: Session): Promise<EventInvitation[]> {
   if (s.kind === "admin") return listEvents();
   if (s.kind === "invitation") {
