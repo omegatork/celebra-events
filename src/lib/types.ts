@@ -51,7 +51,7 @@ export interface EventInvitation {
   coverImageUrl: string;
   galleryUrls: string[];
   musicTitle: string;
-  theme: ThemePalette;
+  theme: ThemePalette | "";
   ceremonyVenue: string;
   ceremonyAddress: string;
   ceremonyTime: string;

@@ -18,7 +18,7 @@ import {
   Users,
   XCircle
 } from "lucide-react";
-import { EventInvitation, GuestPass, ThemePalette } from "@/lib/types";
+import { EventInvitation, GuestPass } from "@/lib/types";
 import { newEventTemplate } from "@/lib/eventTemplate";
 import AccessBar, { EventMeta, Me } from "@/components/dashboard/AccessBar";
 import WhatsAppSender from "@/components/dashboard/WhatsAppSender";
@@ -729,19 +729,26 @@ export default function DashboardPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs uppercase tracking-wider text-stone-500 mb-1">
+                    <label
+                      htmlFor="event-theme"
+                      className="block text-xs uppercase tracking-wider text-stone-500 mb-1"
+                    >
                       Paleta de Color & Sello de Lacre
                     </label>
                     <select
+                      id="event-theme"
                       value={selectedEvent.theme}
                       onChange={(e) =>
                         setSelectedEvent({
                           ...selectedEvent,
-                          theme: e.target.value as ThemePalette
+                          theme: e.target.value as EventInvitation["theme"]
                         })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm placeholder:text-stone-400 bg-white"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm bg-white ${
+                        selectedEvent.theme ? "text-stone-900" : "text-stone-500"
+                      }`}
                     >
+                      <option value="">Elige una paleta de color</option>
                       <option value="emerald-gold">Verde Esmeralda & Oro (Clásico Boda)</option>
                       <option value="rose-quartz">Rosa Cuarzo & Champagne (XV Años / Romántico)</option>
                       <option value="midnight-navy">Azul Medianoche & Dorado (Gala Nocturna)</option>
@@ -750,17 +757,29 @@ export default function DashboardPage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs uppercase tracking-wider text-stone-500 mb-1">
+                    <label
+                      htmlFor="event-date"
+                      className="block text-xs uppercase tracking-wider text-stone-500 mb-1"
+                    >
                       Fecha y Hora del Evento
                     </label>
                     <input
+                      id="event-date"
                       type="datetime-local"
+                      aria-describedby={selectedEvent.dateISO ? undefined : "event-date-hint"}
                       value={toLocalInput(selectedEvent.dateISO)}
                       onChange={(e) =>
                         setSelectedEvent({ ...selectedEvent, dateISO: fromLocalInput(e.target.value) })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm placeholder:text-stone-400"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm ${
+                        selectedEvent.dateISO ? "text-stone-900" : "text-stone-500"
+                      }`}
                     />
+                    {!selectedEvent.dateISO && (
+                      <p id="event-date-hint" className="mt-1 text-xs text-stone-500">
+                        Selecciona el día y la hora de inicio.
+                      </p>
+                    )}
                   </div>
                 </div>
 

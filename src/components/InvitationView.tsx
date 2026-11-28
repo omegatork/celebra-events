@@ -117,7 +117,8 @@ export default function InvitationView({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  const theme = THEME_STYLES[event.theme] || THEME_STYLES["emerald-gold"];
+  const defaultTheme = THEME_STYLES["emerald-gold"];
+  const theme = (event.theme && THEME_STYLES[event.theme]) || defaultTheme;
 
   useEffect(() => {
     setGuest(initialGuest);
