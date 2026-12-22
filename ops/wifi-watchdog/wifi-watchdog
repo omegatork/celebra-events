@@ -1,0 +1,103 @@
+#!/bin/bash
+# WiFi watchdog for the cluster nodes. Run every minute by wifi-watchdog.timer.
+# If the default gateway stops answering, escalate one step at a time:
+#   2 failed checks  -> ask wpa_supplicant to reassociate + reconfigure the link
+#   4                -> restart the WiFi service (netplan-wpa-<iface>)
+#   6                -> reload the WiFi driver module
+#   10, then every 30 -> reboot (only if up > 20 min and no watchdog reboot in the last 60 min)
+# Every step is logged:  journalctl -t wifi-watchdog
+#
+# Testing without touching the network:
+#   DRY_RUN=1 TARGET=192.0.2.1 STATE_DIR=/tmp/wd LIB_DIR=/tmp/wd ./wifi-watchdog
+set -u
+
+DRY_RUN="${DRY_RUN:-0}"
+STATE_DIR="${STATE_DIR:-/run/wifi-watchdog}"     # failure counter (cleared on boot)
+LIB_DIR="${LIB_DIR:-/var/lib/wifi-watchdog}"     # iface name, last watchdog reboot (kept)
+mkdir -p "$STATE_DIR" "$LIB_DIR"
+
+log() { logger -t wifi-watchdog "$*"; [ "$DRY_RUN" = 1 ] && echo "wifi-watchdog: $*"; return 0; }
+run() { if [ "$DRY_RUN" = 1 ]; then echo "  would run: $*"; else "$@"; fi; }
+
+# The interface vanishes while its driver is unloaded, so remember it.
+IF="$(ip -o link | awk -F': ' '$2 ~ /^wl/ {print $2; exit}')"
+if [ -n "$IF" ]; then echo "$IF" > "$LIB_DIR/iface"; else IF="$(cat "$LIB_DIR/iface" 2>/dev/null)"; fi
+[ -z "$IF" ] && { log "no WiFi interface found; nothing to do"; exit 0; }
+
+GW="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')"
+TARGET="${TARGET:-${GW:-192.168.100.1}}"
+
+# ping first; fall back to a TCP connect to the router's web page (port 80), since minimal
+# Ubuntu installs may lack ping. Not port 53: this ISP router intercepts DNS to any address,
+# so a connect there "succeeds" even for addresses that don't exist.
+reachable() {
+  if command -v ping >/dev/null 2>&1 && ping -c 3 -W 2 "$TARGET" >/dev/null 2>&1; then return 0; fi
+  local i
+  for i in 1 2; do
+    timeout 3 bash -c "</dev/tcp/$TARGET/80" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+if reachable; then
+  if [ -s "$STATE_DIR/fails" ]; then
+    log "connectivity back ($TARGET answers) after $(cat "$STATE_DIR/fails") failed check(s)"
+    rm -f "$STATE_DIR/fails"
+  fi
+  exit 0
+fi
+
+n=$(( $(cat "$STATE_DIR/fails" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STATE_DIR/fails"
+log "$TARGET unreachable via $IF (failed check $n)"
+
+reconnect() {
+  log "step: reconnect WiFi"
+  run wpa_cli -i "$IF" reassociate
+  run networkctl reconfigure "$IF"
+}
+
+restart_wifi_service() {
+  log "step: restart netplan-wpa-$IF"
+  run systemctl restart "netplan-wpa-$IF.service"
+  run networkctl reconfigure "$IF"
+}
+
+reload_driver() {
+  local mod
+  mod="$(basename "$(readlink -f "/sys/class/net/$IF/device/driver/module" 2>/dev/null)" 2>/dev/null)"
+  [ -z "$mod" ] || [ "$mod" = "." ] && { log "step: driver reload skipped (module unknown)"; return; }
+  log "step: reload driver $mod"
+  run modprobe -r "$mod"
+  run sleep 3
+  run modprobe "$mod"
+  run sleep 8
+  run systemctl restart "netplan-wpa-$IF.service"
+  run networkctl reconfigure "$IF"
+}
+
+maybe_reboot() {
+  local up last now
+  up="$(cut -d. -f1 /proc/uptime)"
+  now="$(date +%s)"
+  last="$(cat "$LIB_DIR/last-reboot" 2>/dev/null || echo 0)"
+  if [ "$up" -lt 1200 ]; then log "step: reboot skipped (up only $((up / 60)) min)"; return; fi
+  if [ $((now - last)) -lt 3600 ]; then log "step: reboot skipped (watchdog rebooted < 60 min ago)"; return; fi
+  log "step: REBOOT (network unreachable for $n min)"
+  [ "$DRY_RUN" = 1 ] || echo "$now" > "$LIB_DIR/last-reboot"
+  run systemctl reboot
+}
+
+case "$n" in
+  2) reconnect ;;
+  4) restart_wifi_service ;;
+  6) reload_driver ;;
+  *)
+    if [ "$n" -ge 10 ] && [ $(((n - 10) % 30)) -eq 0 ]; then
+      maybe_reboot
+    elif [ "$n" -gt 6 ] && [ $((n % 5)) -eq 0 ]; then
+      reconnect
+    fi
+    ;;
+esac
+exit 0
