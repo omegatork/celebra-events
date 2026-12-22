@@ -1,0 +1,72 @@
+# Downtime alerts for prod. Runs on GitHub's servers (outside the house), so it still
+# alerts when the home internet or power is down.
+#   down  -> opens an issue labelled "downtime" that mentions the owner (GitHub emails it)
+#   up    -> comments how long it was down and closes the issue
+# GitHub may start scheduled runs a few minutes late; that's fine for alerting.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+env:
+  URL: https://celebra.omegatork.com/api/readyz
+  OWNER: omegatork
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check prod (3 tries, 20 s apart, so a single blip doesn't alert)
+        id: probe
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$URL" || true)
+            echo "try $i: HTTP $code"
+            if [ "$code" = "200" ]; then echo "up=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            [ "$i" -lt 3 ] && sleep 20
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the downtime issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          UP: ${{ steps.probe.outputs.up }}
+          CODE: ${{ steps.probe.outputs.code }}
+        run: |
+          open=$(gh issue list --label downtime --state open --json number,createdAt --jq '.[0] // empty')
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          if [ "$UP" = "true" ]; then
+            [ -z "$open" ] && { echo "Up, no open incident."; exit 0; }
+            num=$(jq -r .number <<<"$open"); since=$(jq -r .createdAt <<<"$open")
+            mins=$(( ( $(date -u +%s) - $(date -u -d "$since" +%s) ) / 60 ))
+            gh issue comment "$num" --body "✅ **El portal volvió a funcionar** ($now UTC). Estuvo caído aprox. **$mins min** desde que se detectó."
+            gh issue close "$num"
+            exit 0
+          fi
+
+          [ -n "$open" ] && { echo "Still down; incident #$(jq -r .number <<<"$open") already open."; exit 0; }
+          gh label create downtime --color B60205 --description "Prod no responde" --force >/dev/null
+          case "$CODE" in
+            530|502|503|504|000) hint="Cloudflare no llega al clúster: revisa que mllse1/mllse02 estén encendidos y conectados a la red (WiFi/router)." ;;
+            *) hint="El clúster responde pero la app no está sana: revisa \`kubectl get pods -n celebra-prod\` y los logs de celebra-web." ;;
+          esac
+          gh issue create --label downtime \
+            --title "🔴 celebra.omegatork.com está caído (HTTP $CODE)" \
+            --body "@$OWNER el portal no responde desde $now UTC (3 intentos fallidos, HTTP **$CODE** en \`$URL\`).
+
+          $hint
+
+          Este issue se cierra solo cuando el portal vuelva a responder."
