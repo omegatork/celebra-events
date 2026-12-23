@@ -15,56 +15,48 @@ import { listDemoEvents } from "@/modules/events/repository";
 import { findDemoGuestToken } from "@/modules/guests/repository";
 import { getSession } from "@/modules/identity/sessions";
 import AuthMenu from "@/components/AuthMenu";
+import type { Metadata } from "next";
+import SiteFooter from "@/components/marketing/SiteFooter";
+import { PAID_PRICES_MXN, PLANS } from "@/lib/plans";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, pageOpenGraph } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-// Launch pricing. Only list features that exist today (no QR, uploads or online checkout yet).
-const PLANS = [
-  {
-    name: "Prueba Gratis",
-    tagline: "Diseña sin compromiso",
-    price: "$0",
-    priceNote: "MXN",
-    featured: false,
-    cta: "Crear mi invitación",
-    items: [
-      "Crea tu cuenta y tu invitación",
-      "Usa el editor completo y previsualiza el resultado",
-      "Prueba la invitación como la verán tus invitados",
-      "Paga solo si te gusta y quieres compartirla"
-    ]
-  },
-  {
-    name: "Esencial",
-    tagline: "Invitación Interactiva",
-    price: "$299",
-    priceNote: "MXN / pago único",
-    featured: false,
-    cta: "Comenzar con Esencial",
-    items: [
-      "Sobre animado con sello de lacre y música ambiental",
-      "Cuenta regresiva e itinerario",
-      "Ubicaciones con botón a Google Maps y Waze",
-      "Código de vestimenta, mesa de regalos y CLABE copiable",
-      "Confirmación de asistencia con alergias y mensajes"
-    ]
-  },
-  {
-    name: "Completo",
-    tagline: "Invitación + Gestión de Invitados",
-    price: "$449",
-    priceNote: "MXN / pago único",
-    featured: true,
-    cta: "Comenzar con Completo",
-    items: [
-      "Todo lo incluido en Esencial",
-      "Pase personalizado por familia con su nombre y boletos asignados",
-      "Asignación de mesa por familia",
-      "Enlace de WhatsApp listo para enviar a cada invitado",
-      "Lista de invitados y confirmaciones en tiempo real"
-    ]
-  }
-];
+const HOME_TITLE = "Invitaciones Digitales para Boda, XV Años y Bautizo | celebra.events";
+
+export const metadata: Metadata = {
+  title: { absolute: HOME_TITLE },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: pageOpenGraph({
+    title: "Invitaciones digitales interactivas — celebra.events",
+    description: SITE_DESCRIPTION,
+    path: "/"
+  })
+};
+
+// Structured data so Google understands who we are and what we sell.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: SITE_NAME, url: `${SITE_URL}/`, logo: `${SITE_URL}/icon.svg`, areaServed: ["MX", "LatAm"] },
+    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: SITE_NAME, url: `${SITE_URL}/`, inLanguage: "es-MX", publisher: { "@id": `${SITE_URL}/#org` } },
+    {
+      "@type": "Service",
+      name: "Invitaciones digitales interactivas",
+      serviceType: "Invitaciones digitales para bodas, XV años y bautizos",
+      provider: { "@id": `${SITE_URL}/#org` },
+      areaServed: "MX",
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency: "MXN",
+        lowPrice: Math.min(...PAID_PRICES_MXN),
+        highPrice: Math.max(...PAID_PRICES_MXN),
+        offerCount: PAID_PRICES_MXN.length
+      }
+    }
+  ]
+};
 
 export default async function HomePage() {
   const signedIn = !!(await getSession().catch(() => null));
@@ -383,9 +375,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <footer className="mt-auto border-t border-stone-200 bg-white py-8 px-6 text-center text-xs text-stone-500">
-        celebra.events • Invitaciones Digitales Interactivas • México & LatAm
-      </footer>
+      <SiteFooter />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
     </div>
   );
 }

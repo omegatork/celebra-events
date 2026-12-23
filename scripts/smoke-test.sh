@@ -165,6 +165,35 @@ PAGE="$(curl -s "$BASE/e/sofia-y-mateo")"
 check "invitation HTML leaks no phone numbers" 0 "$(printf '%s' "$PAGE" | grep -cE '521[0-9]{10}')"
 check "invitation HTML leaks no guest tokens" 0 "$(printf '%s' "$PAGE" | grep -c 'token')"
 
+echo "Search engines + link previews"
+hdr() { curl -s -D - -o /dev/null "$@" | tr -d '\r'; }
+meta() { printf '%s' "$1" | grep -o "<meta[^>]*$2[^>]*>" | head -1; }
+ROBOTS="$(curl -s "$BASE/robots.txt")"
+if [[ "$NS" == "celebra-prod" ]]; then
+  check "robots.txt lists the sitemap" 1 "$(printf '%s' "$ROBOTS" | grep -c '^Sitemap: https://.*/sitemap.xml')"
+else
+  check "robots.txt blocks everything outside prod" 1 "$(printf '%s' "$ROBOTS" | grep -cx 'Disallow: /')"
+fi
+SITEMAP="$(curl -s "$BASE/sitemap.xml")"
+check "sitemap has the 3 landing pages" 3 "$(printf '%s' "$SITEMAP" | grep -o '/invitaciones-digitales/[a-z-]*</loc>' | sort -u | wc -l | tr -d ' ')"
+check "sitemap lists no customer invitations" 0 "$(printf '%s' "$SITEMAP" | grep -c "/e/$SLUG_A")"
+check "landing pages boda, xv-anos, bautizo" "200 200 200" "$(code "$BASE/invitaciones-digitales/boda") $(code "$BASE/invitaciones-digitales/xv-anos") $(code "$BASE/invitaciones-digitales/bautizo")"
+check "unknown landing page -> 404" 404 "$(code "$BASE/invitaciones-digitales/nada")"
+check "/demo/boda opens the demo with its family pass" 1 "$(hdr "$BASE/demo/boda" | grep -c '^location: /e/sofia-y-mateo?g=')"
+check "/demo/<unknown> goes to the demos" 1 "$(hdr "$BASE/demo/nada" | grep -c '^location: /#demos')"
+HOME_HTML="$(curl -s "$BASE/")"
+check "home has a preview image + structured data" "1 1" "$(meta "$HOME_HTML" 'og:image"' | grep -c 'opengraph-image') $(printf '%s' "$HOME_HTML" | grep -c 'application/ld+json')"
+check "home footer links the landing pages" 1 "$(printf '%s' "$HOME_HTML" | grep -c 'href="/invitaciones-digitales/xv-anos"')"
+check "private pages send noindex" 2 "$(hdr "$BASE/login" "$BASE/registro" | grep -ci '^x-robots-tag: noindex')"
+check "demo invitation preview: title, date, cover" "1 1" "$(meta "$PAGE" 'og:title' | grep -c 'Sofía &amp; Mateo — ') $(meta "$PAGE" 'og:image"' | grep -c 'w=1200')"
+# The footer appears after the envelope opens; ?preview=1 renders the opened invitation.
+check "invitation footer links back to us" 1 "$(curl -s "$BASE/e/sofia-y-mateo?preview=1" | grep -c 'href="/?ref=invitacion"')"
+OWN="$(curl -s "$BASE/e/$SLUG_A")"
+check "customer invitation is noindex" 1 "$(meta "$OWN" 'name="robots"' | grep -c 'noindex')"
+check "customer invitation preview falls back to default cover" 1 "$(meta "$OWN" 'og:image"' | grep -c 'images.unsplash.com')"
+check "personal link greets the family in the preview" 1 "$(meta "$(curl -s "$BASE/e/$SLUG_A?g=$TOKEN")" 'og:description' | grep -c 'Cap Test: Te invitamos')"
+check "wrong token gets the generic preview" 0 "$(meta "$(curl -s "$BASE/e/$SLUG_A?g=nope")" 'og:description' | grep -c 'Cap Test')"
+
 echo "Delete event"
 check "DELETE without a session -> 401" 401 "$(code -X DELETE "$BASE/api/events?id=evt-smoke-a-$RUN")"
 check "user cannot delete demo event" 404 "$(del "$A" "/api/events?id=evt-boda-sofia-mateo")"

@@ -814,6 +814,20 @@ export default function InvitationView({
           </div>
         </section>
       )}
+
+      {/* Every invitation sent is how new hosts find us: keep this discreet but always present. */}
+      <footer className="px-6 pt-6 pb-10 text-center">
+        <a
+          href="/?ref=invitacion"
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1.5 text-[11px] tracking-wide text-stone-400 hover:text-stone-700 transition"
+        >
+          Invitación hecha con <span className="font-serif font-semibold text-stone-500">celebra.events</span>
+          <span aria-hidden>·</span>
+          <span className="underline underline-offset-2">Crea la tuya</span>
+        </a>
+      </footer>
     </div>
   );
 }

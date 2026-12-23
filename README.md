@@ -83,6 +83,13 @@ scripts/smoke-test.sh https://celebra.omegatork.com celebra-prod
 
 The deploy builds inside the running pod into `/app/runtime/releases/<timestamp>`, runs migrations, flips the `current` symlink and restarts the pod. It's a stopgap until CI-built images + Argo CD (see Documentation ADR-0003).
 
+## Search engines and link previews
+
+- Public pages: `/`, `/invitaciones-digitales/{boda,xv-anos,bautizo}` (content in `src/lib/landing.ts`) and the demo invitations. Short demo links: `/demo/boda`, `/demo/xv`.
+- Only prod is indexed. Stage/local send `noindex` and a robots.txt that blocks everything. Customer invitations (`/e/*`) are always `noindex` and never in the sitemap; login, sign-up, dashboard, account and admin send `X-Robots-Tag: noindex`.
+- Canonical links, sitemap and previews use `https://celebra.omegatork.com`. When moving to an own domain, set `SITE_URL` (e.g. `https://celebra.mx`) in the build/runtime env, or change the default in `src/lib/site.ts`.
+- Invitation previews (WhatsApp, Facebook) show the names, date, venue and cover photo; personal links (`?g=`) greet that family by name.
+
 ## First-time setup of a new environment
 
 ```bash

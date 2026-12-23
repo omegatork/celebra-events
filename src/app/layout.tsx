@@ -1,10 +1,23 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL, robotsFor } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "celebra.events — Plataforma de Invitaciones Digitales Interactivas",
-  description:
-    "Crea invitaciones digitales interactivas en celebra.events para Bodas, XV Años y Eventos con pases personalizados, confirmación RSVP en tiempo real y envío por WhatsApp."
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} — Plataforma de ${SITE_TAGLINE}`,
+    template: `%s | ${SITE_NAME}`
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  // Indexable in production; private pages opt out (next.config headers, /e/ pages). Stage and local never.
+  robots: robotsFor(true),
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "es_MX"
+  },
+  twitter: { card: "summary_large_image" }
 };
 
 export default function RootLayout({
